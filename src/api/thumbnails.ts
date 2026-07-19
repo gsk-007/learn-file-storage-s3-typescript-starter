@@ -4,6 +4,7 @@ import { getVideo, updateVideo } from "../db/videos";
 import type { ApiConfig } from "../config";
 import type { BunRequest } from "bun";
 import { BadRequestError, NotFoundError, UserForbiddenError } from "./errors";
+import path from "path"
 
 type Thumbnail = {
   data: ArrayBuffer;
@@ -38,7 +39,7 @@ export async function handlerUploadThumbnail(cfg: ApiConfig, req: BunRequest) {
     const mediaType = image.type
 
     const imageData = await image.arrayBuffer()
-    const imageBuffer = Buffer.from(imageData).toString("base64")
+    const extension = image.name.split(".")[1].toLowerCase()
 
     const video = getVideo(cfg.db, videoId)
 
@@ -47,7 +48,12 @@ export async function handlerUploadThumbnail(cfg: ApiConfig, req: BunRequest) {
     }
 
     // const thumbnailURL = `http://localhost:${cfg.port}/api/thumbnails/${video.id}`
-    const thumbnailURL = `data:${mediaType};base64,${imageBuffer}`
+    // const thumbnailURL = `data:${mediaType};base64,${imageBuffer}`
+    const thumbnailURL = `http://localhost:${cfg.port}/assets/${video.id}.${extension}`
+
+    // write to file
+    const imagePath = path.join(process.cwd(), "assets", `${video.id}.${extension}`)
+    await Bun.write(imagePath, imageData)
 
     video.thumbnailURL = thumbnailURL
 
