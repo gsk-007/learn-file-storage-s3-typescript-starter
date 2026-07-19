@@ -1,9 +1,9 @@
 import { getBearerToken, validateJWT } from "../auth";
 import { respondWithJSON } from "./json";
-import { getVideo } from "../db/videos";
+import { getVideo, updateVideo } from "../db/videos";
 import type { ApiConfig } from "../config";
 import type { BunRequest } from "bun";
-import { BadRequestError, NotFoundError } from "./errors";
+import { BadRequestError, NotFoundError, UserForbiddenError } from "./errors";
 
 type Thumbnail = {
   data: ArrayBuffer;
@@ -47,7 +47,39 @@ export async function handlerUploadThumbnail(cfg: ApiConfig, req: BunRequest) {
 
   console.log("uploading thumbnail for video", videoId, "by user", userID);
 
-  // TODO: implement the upload here
+    const data = await req.formData()
+    const image = data.get("thumbnail")
 
-  return respondWithJSON(200, null);
+    if (!(image instanceof File)) {
+      throw new BadRequestError("Invalid file")
+    }
+
+    const MAX_UPLOAD_SIZE = 10 << 20
+
+    if (image.size > MAX_UPLOAD_SIZE) {
+      throw new BadRequestError("File size should be less than 10MB"  )
+    }
+
+    const mediaType = image.type
+
+    const imageData = await image.arrayBuffer()
+
+    const video = getVideo(cfg.db, videoId)
+
+    if (video?.userID != userID) {
+      throw new UserForbiddenError('Invalid Resource')
+    }
+
+    videoThumbnails.set(video.id, {
+        data: imageData,
+        mediaType
+    })
+
+    const thumbnailURL = `http://localhost:${cfg.port}/api/thumbnails/${video.id}`
+
+    video.thumbnailURL = thumbnailURL
+
+    updateVideo(cfg.db, video)
+
+  return respondWithJSON(200, video);
 }
