@@ -5,6 +5,7 @@ import type { ApiConfig } from "../config";
 import type { BunRequest } from "bun";
 import { BadRequestError, NotFoundError, UserForbiddenError } from "./errors";
 import path from "path"
+import crypto from "crypto"
 
 type Thumbnail = {
   data: ArrayBuffer;
@@ -54,10 +55,11 @@ export async function handlerUploadThumbnail(cfg: ApiConfig, req: BunRequest) {
 
     // const thumbnailURL = `http://localhost:${cfg.port}/api/thumbnails/${video.id}`
     // const thumbnailURL = `data:${mediaType};base64,${imageBuffer}`
-    const thumbnailURL = `http://localhost:${cfg.port}/assets/${video.id}.${extension}`
+    const fileName = crypto.randomBytes(32).toString("base64url")
+    const thumbnailURL = `http://localhost:${cfg.port}/assets/${fileName}.${extension}`
 
     // write to file
-    const imagePath = path.join(process.cwd(), "assets", `${video.id}.${extension}`)
+    const imagePath = path.join(process.cwd(), "assets", `${fileName}.${extension}`)
     await Bun.write(imagePath, imageData)
 
     video.thumbnailURL = thumbnailURL
