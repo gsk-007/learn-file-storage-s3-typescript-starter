@@ -11,6 +11,7 @@ type Thumbnail = {
   mediaType: string;
 };
 
+const validTypes = ["image/jpeg", "image/png"]
 
 export async function handlerUploadThumbnail(cfg: ApiConfig, req: BunRequest) {
   const { videoId } = req.params as { videoId?: string };
@@ -37,6 +38,10 @@ export async function handlerUploadThumbnail(cfg: ApiConfig, req: BunRequest) {
     }
 
     const mediaType = image.type
+
+    if (!validTypes.includes(mediaType)) {
+        throw new BadRequestError(" Invalid file type")
+    }
 
     const imageData = await image.arrayBuffer()
     const extension = image.name.split(".")[1].toLowerCase()
