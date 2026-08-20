@@ -25,46 +25,50 @@ export async function handlerUploadThumbnail(cfg: ApiConfig, req: BunRequest) {
 
   console.log("uploading thumbnail for video", videoId, "by user", userID);
 
-    const data = await req.formData()
-    const image = data.get("thumbnail")
+  const data = await req.formData()
+  const image = data.get("thumbnail")
 
-    if (!(image instanceof File)) {
-      throw new BadRequestError("Invalid file")
-    }
+  if (!(image instanceof File)) {
+    throw new BadRequestError("Invalid file")
+  }
 
-    const MAX_UPLOAD_SIZE = 10 << 20
+  const MAX_UPLOAD_SIZE = 10 << 20
 
-    if (image.size > MAX_UPLOAD_SIZE) {
-      throw new BadRequestError("File size should be less than 10MB"  )
-    }
+  if (image.size > MAX_UPLOAD_SIZE) {
+    throw new BadRequestError("File size should be less than 10MB"  )
+  }
 
-    const mediaType = image.type
+  const mediaType = image.type
 
-    if (!validTypes.includes(mediaType)) {
-        throw new BadRequestError(" Invalid file type")
-    }
+  if (!validTypes.includes(mediaType)) {
+      throw new BadRequestError(" Invalid file type")
+  }
 
-    const imageData = await image.arrayBuffer()
-    const extension = image.name.split(".")[1].toLowerCase()
+  const imageData = await image.arrayBuffer()
+  const extension = image.name.split(".")[1].toLowerCase()
 
-    const video = getVideo(cfg.db, videoId)
+  const video = getVideo(cfg.db, videoId)
 
-    if (video?.userID != userID) {
-      throw new UserForbiddenError('Invalid Resource')
-    }
+  if (!video) {
+    throw new NotFoundError("Couldn't find video");
+  }
 
-    // const thumbnailURL = `http://localhost:${cfg.port}/api/thumbnails/${video.id}`
-    // const thumbnailURL = `data:${mediaType};base64,${imageBuffer}`
-    const fileName = crypto.randomBytes(32).toString("base64url")
-    const thumbnailURL = `http://localhost:${cfg.port}/assets/${fileName}.${extension}`
+  if (video?.userID != userID) {
+    throw new UserForbiddenError('Invalid Resource')
+  }
 
-    // write to file
-    const imagePath = path.join(process.cwd(), "assets", `${fileName}.${extension}`)
-    await Bun.write(imagePath, imageData)
+  // const thumbnailURL = `http://localhost:${cfg.port}/api/thumbnails/${video.id}`
+  // const thumbnailURL = `data:${mediaType};base64,${imageBuffer}`
+  const fileName = crypto.randomBytes(32).toString("base64url")
+  const thumbnailURL = `http://localhost:${cfg.port}/assets/${fileName}.${extension}`
 
-    video.thumbnailURL = thumbnailURL
+  // write to file
+  const imagePath = path.join(process.cwd(), "assets", `${fileName}.${extension}`)
+  await Bun.write(imagePath, imageData)
 
-    updateVideo(cfg.db, video)
+  video.thumbnailURL = thumbnailURL
+
+  updateVideo(cfg.db, video)
 
   return respondWithJSON(200, video);
 }
