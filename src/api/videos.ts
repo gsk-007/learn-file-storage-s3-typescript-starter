@@ -4,7 +4,7 @@ import { type ApiConfig } from "../config";
 import { spawn, type BunRequest } from "bun";
 import { BadRequestError, NotFoundError, UserForbiddenError } from "./errors";
 import { getBearerToken, validateJWT } from "../auth";
-import { getVideo, updateVideo } from "../db/videos";
+import { getVideo, updateVideo, type Video } from "../db/videos";
 import path from "path"
 import { rm } from "fs/promises";
 
@@ -47,7 +47,6 @@ const getVideoAspectRatio = async (filePath: string) => {
   return "other";
 }
 
-
 // Processes a vidoe file for fast start playback.
 const processVideoForFastStart = async (inputFilePath: string) => {
   const outputFilePath = inputFilePath + ".processed"
@@ -74,6 +73,17 @@ const processVideoForFastStart = async (inputFilePath: string) => {
   return outputFilePath
 }
 
+const generatePresignedURL = (cfg: ApiConfig, key: string, expireTime: number) => {
+  return cfg.s3Client.presign(key, {
+    expiresIn: expireTime
+  })
+}
+
+export const dbVideoToSignedVideo = (cfg: ApiConfig, video: Video) => {
+  video.videoURL = generatePresignedURL(cfg, video.videoURL!, 3600)
+  return video
+}
+
 export async function handlerUploadVideo(cfg: ApiConfig, req: BunRequest) {
   const { videoId } = req.params as { videoId?: string };
   const MAX_UPLOAD_SIZE = 1 << 30
@@ -88,7 +98,7 @@ export async function handlerUploadVideo(cfg: ApiConfig, req: BunRequest) {
 
   console.log("uploading thumbnail for video", videoId, "by user", userID);
 
-  const video = getVideo(cfg.db, videoId)
+  let video = getVideo(cfg.db, videoId)
 
   if (!video) {
     throw new NotFoundError("Couldn't find video");
@@ -134,11 +144,13 @@ export async function handlerUploadVideo(cfg: ApiConfig, req: BunRequest) {
     type: 'video/mp4'
   })
 
-  const videoURL = `https://${cfg.s3Bucket}.s3.${cfg.s3Region}.amazonaws.com/${key}`
+  // const videoURL = `https://${cfg.s3Bucket}.s3.${cfg.s3Region}.amazonaws.com/${key}`
+  const videoURL = `${key}`
 
   video.videoURL = videoURL
   updateVideo(cfg.db, video)
 
+  video = dbVideoToSignedVideo(cfg, video)
   await Promise.all([rm(tempFilePath, { force: true }), rm(processedFilePath, { force: true })]);
 
   return respondWithJSON(200, video);
