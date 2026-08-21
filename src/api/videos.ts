@@ -10,7 +10,12 @@ import { rm } from "fs/promises";
 
 const getVideoAspectRatio = async (filePath: string) => {
   const proc = spawn({
-    cmd: ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "json", filePath],
+    cmd: ["ffprobe",
+      "-v", "error",
+      "-select_streams", "v:0",
+      "-show_entries", "stream=width,height",
+      "-of", "json",
+      filePath],
     stdout: "pipe",
     stderr: "pipe"
   })
@@ -42,6 +47,32 @@ const getVideoAspectRatio = async (filePath: string) => {
   return "other";
 }
 
+
+// Processes a vidoe file for fast start playback.
+const processVideoForFastStart = async (inputFilePath: string) => {
+  const outputFilePath = inputFilePath + ".processed"
+
+  const proc = spawn({
+    cmd: ["ffmpeg",
+      "-i", inputFilePath,
+      "-movflags", "faststart",
+      "-map_metadata", "0",
+      "-codec", "copy",
+      "-f", "mp4", outputFilePath],
+    stdout: "pipe",
+    stderr: "pipe"
+  })
+
+  const stderrText = await new Response(proc.stderr).text();
+  const exitCode = await proc.exited
+
+  if (exitCode !== 0) {
+    // handle errors
+    throw new Error(`ffmpeg error: ${stderrText}`);
+  }
+
+  return outputFilePath
+}
 
 export async function handlerUploadVideo(cfg: ApiConfig, req: BunRequest) {
   const { videoId } = req.params as { videoId?: string };
@@ -96,7 +127,8 @@ export async function handlerUploadVideo(cfg: ApiConfig, req: BunRequest) {
 
   const key = `${aspect}/${fileName}`
   const s3file = cfg.s3Client.file(key)
-  const localFile = Bun.file(tempFilePath);
+  const processedFilePath = await processVideoForFastStart(tempFilePath)
+  const localFile = Bun.file(processedFilePath);
 
   await s3file.write(localFile, {
     type: 'video/mp4'
@@ -107,7 +139,7 @@ export async function handlerUploadVideo(cfg: ApiConfig, req: BunRequest) {
   video.videoURL = videoURL
   updateVideo(cfg.db, video)
 
-  await Promise.all([rm(tempFilePath, { force: true })]);
+  await Promise.all([rm(tempFilePath, { force: true }), rm(processedFilePath, { force: true })]);
 
   return respondWithJSON(200, video);
 }
