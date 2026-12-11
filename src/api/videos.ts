@@ -73,17 +73,6 @@ const processVideoForFastStart = async (inputFilePath: string) => {
   return outputFilePath
 }
 
-const generatePresignedURL = (cfg: ApiConfig, key: string, expireTime: number) => {
-  return cfg.s3Client.presign(key, {
-    expiresIn: expireTime
-  })
-}
-
-export const dbVideoToSignedVideo = (cfg: ApiConfig, video: Video) => {
-  video.videoURL = generatePresignedURL(cfg, video.videoURL!, 3600)
-  return video
-}
-
 export async function handlerUploadVideo(cfg: ApiConfig, req: BunRequest) {
   const { videoId } = req.params as { videoId?: string };
   const MAX_UPLOAD_SIZE = 1 << 30
@@ -145,12 +134,12 @@ export async function handlerUploadVideo(cfg: ApiConfig, req: BunRequest) {
   })
 
   // const videoURL = `https://${cfg.s3Bucket}.s3.${cfg.s3Region}.amazonaws.com/${key}`
-  const videoURL = `${key}`
+  // const videoURL = `${key}`
+  const videoURL = `${cfg.s3CfDistribution}/${key}`
 
   video.videoURL = videoURL
   updateVideo(cfg.db, video)
 
-  video = dbVideoToSignedVideo(cfg, video)
   await Promise.all([rm(tempFilePath, { force: true }), rm(processedFilePath, { force: true })]);
 
   return respondWithJSON(200, video);
